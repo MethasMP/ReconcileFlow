@@ -1,0 +1,148 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  /* Font Families from DESIGN.md */
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-mono);
+  --font-heading: var(--font-inter);
+  --font-label: var(--font-work-sans);
+
+  /* DESIGN.md Colors */
+  --color-background: #F8FAFC;
+  --color-foreground: #1b1b24;
+  
+  --color-primary: #493ee5;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #635bff;
+  --color-on-primary-container: #fefaff;
+  
+  --color-secondary: #4b41e1;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #645efb;
+  --color-on-secondary-container: #fffbff;
+  
+  --color-tertiary: #974100;
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: #be5400;
+  --color-on-tertiary-container: #fffaf9;
+
+  --color-surface: #FFFFFF;
+  --color-surface-dim: #dcd8e6;
+  --color-surface-bright: #fcf8ff;
+  --color-on-surface: #1b1b24;
+  --color-on-surface-variant: #464555;
+  
+  --color-outline: #777587;
+  --color-outline-variant: #c7c4d8;
+  
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #93000a;
+
+  --color-success: #10B981;
+  --color-warning: #F59E0B;
+  --color-danger: #EF4444;
+  
+  --color-text-primary: #1E293B;
+  --color-text-secondary: #64748B;
+  --color-border: #E2E8F0;
+
+  /* Aliases for convenience */
+  --color-stitch-primary: var(--color-primary);
+  --color-stitch-secondary: var(--color-secondary);
+  --color-stitch-background: var(--color-background);
+  --color-stitch-border: var(--color-border);
+  --color-stitch-text-primary: var(--color-text-primary);
+  --color-stitch-text-secondary: var(--color-text-secondary);
+
+  /* Shadcn Mapping (aligned with DESIGN.md) */
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-on-surface);
+  --color-popover: var(--color-surface);
+  --color-popover-foreground: var(--color-on-surface);
+  --color-muted: var(--color-surface-dim);
+  --color-muted-foreground: var(--color-on-surface-variant);
+  --color-accent: var(--color-surface-container);
+  --color-accent-foreground: var(--color-on-surface);
+  --color-input: var(--color-outline-variant);
+  --color-ring: var(--color-primary);
+
+  /* Border Radii from DESIGN.md */
+  --radius-sm: 0.25rem;
+  --radius-DEFAULT: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+}
+
+:root {
+  --background: 210 40% 98%;
+  --foreground: 222.2 84% 4.9%;
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 84% 4.9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222.2 84% 4.9%;
+  --primary: 243.9 75.9% 57.1%;
+  --primary-foreground: 210 40% 98%;
+  --secondary: 243.9 73% 56.7%;
+  --secondary-foreground: 222.2 47.4% 11.2%;
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+  --accent: 210 40% 96.1%;
+  --accent-foreground: 222.2 47.4% 11.2%;
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 210 40% 98%;
+  --border: 214.3 31.8% 91.4%;
+  --input: 214.3 31.8% 91.4%;
+  --ring: 243.9 75.9% 57.1%;
+  --radius: 0.5rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+  
+  /* Typography from DESIGN.md */
+  .text-display {
+    @apply text-[48px] font-bold leading-[1.2] tracking-[-0.02em];
+  }
+  
+  h1 {
+    @apply text-[32px] font-semibold leading-[1.3];
+  }
+  
+  h2 {
+    @apply text-[24px] font-semibold leading-[1.4];
+  }
+  
+  p, body {
+    @apply text-[16px] font-normal leading-[1.6];
+  }
+  
+  .text-data-mono {
+    @apply font-mono text-[14px] font-normal leading-[1.5];
+  }
+  
+  .text-label {
+    @apply font-label text-[14px] font-medium leading-none tracking-[0.01em];
+  }
+}
+
+/* Premium Effects (Optional enhancement while respecting DESIGN.md) */
+.glass {
+  @apply bg-white/70 backdrop-blur-md border border-white/20 shadow-sm;
+}
+
+.glass-dark {
+  @apply bg-black/70 backdrop-blur-md border border-white/10 shadow-xl;
+}

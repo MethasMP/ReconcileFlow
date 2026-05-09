@@ -1,0 +1,114 @@
+// schema.prisma
+// ReconcileFlow Design System - Strictly following DESIGN.md
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  password      String?   // Hashed (bcrypt)
+  emailVerified DateTime?
+  image         String?
+  
+  // Subscription
+  stripeCustomerId   String?   @unique
+  stripeSubscriptionId String?  @unique
+  plan               Plan      @default(FREE)
+  status             SubscriptionStatus @default(INACTIVE)
+  trialEndsAt        DateTime?
+  
+  // Usage tracking
+  conversionsUsed  Int @default(0)
+  conversionsLimit Int @default(20) // Free tier
+  
+  // Relations
+  conversions Conversion[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Conversion {
+  id          String   @id @default(cuid())
+  userId      String
+  
+  // File info
+  originalName    String
+  fileSize        Int
+  fileType        String
+  s3Key           String   @unique
+  
+  // Stripe metadata
+  stripeFormat    StripeFormat // TRANSACTIONS | PAYOUTS | BALANCE | REFUNDS
+  rowCount        Int
+  totalAmount     Decimal  @db.Decimal(12, 2)
+  totalFees       Decimal  @db.Decimal(12, 2)
+  currency        String?
+  
+  // Status
+  status          ConversionStatus @default(PENDING)
+  
+  // Output
+  outputS3Key     String?
+  
+  // Duplicate tracking (v1.1)
+  fingerprints    String[]
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@index([userId, createdAt])
+}
+
+enum Plan {
+  FREE
+  STARTER
+  PRO
+  AGENCY
+}
+
+enum SubscriptionStatus {
+  INACTIVE
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+enum StripeFormat {
+  TRANSACTIONS
+  PAYOUTS
+  BALANCE
+  REFUNDS
+  UNKNOWN
+}
+
+enum ConversionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model DiagnosticLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  conversionId String?
+  headers      String[]
+  error        String?
+  sampleData   Json?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
