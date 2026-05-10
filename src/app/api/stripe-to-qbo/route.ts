@@ -48,15 +48,23 @@ export async function POST(req: NextRequest) {
     const transactions = parsed.data;
     const validation = parsed.validation;
 
-    // 2. Dynamic Template Validator
-    const requiredHeaders = ["Gross", "Fee", "Net"];
-    const hasRequired = requiredHeaders.some(h => csvString.includes(h)) || 
-                       ["amount", "fee", "net"].every(h => csvString.toLowerCase().includes(h));
+    // 2. Dynamic Template Validator (More robust check)
+    const csvLower = csvString.toLowerCase();
+    const possibleHeaders = ["gross", "amount", "fee", "net", "transaction id", "created"];
+    const foundHeaders = possibleHeaders.filter(h => csvLower.includes(h));
+    
+    // We strictly need at least Amount/Gross and Fee/Net context to be useful for QBO
+    const hasRequired = (csvLower.includes("gross") || csvLower.includes("amount")) && 
+                        csvLower.includes("fee") && 
+                        csvLower.includes("net");
     
     if (!hasRequired) {
       return ApiUtils.validationError(
-        "Invalid Format", 
-        { detail: "This CSV doesn't look like a standard Stripe export. Missing required columns: Gross, Fee, Net." }
+        "Invalid CSV Structure", 
+        { 
+          detail: `This CSV is missing required financial columns. Expected: Gross/Amount, Fee, and Net. Found indicators for: ${foundHeaders.join(", ")}`,
+          detectedFormat: parsed.format
+        }
       );
     }
 
@@ -102,7 +110,9 @@ export async function POST(req: NextRequest) {
         discrepancyCount: parsed.shadowAudit.discrepancyCount,
         discrepancyAmount: parsed.shadowAudit.totalDiscrepancyAmount,
         failedRows: validation.failedRowIndices.slice(0, 10).join(","),
+        errorCount: parsed.errors.length,
       },
+      errors: parsed.errors, // Include detailed errors for the UI to display
       previewRows: previewRows,
       detectedColumns: Object.keys(transactions[0] || {}),
       csvContent: qboCsv

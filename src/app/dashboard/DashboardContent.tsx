@@ -45,8 +45,10 @@ export function DashboardContent({ usage }: { usage: { used: number; limit: numb
     discrepancyCount: number;
     discrepancyAmount: number;
     failedRows: string;
+    errorCount: number;
     conversionId?: string;
   } | null>(null);
+  const [parsingErrors, setParsingErrors] = useState<{ row: number; error: string }[]>([]);
 
   useEffect(() => {
     if (isUploading) {
@@ -79,6 +81,7 @@ export function DashboardContent({ usage }: { usage: { used: number; limit: numb
       setPreviewRows(data.previewRows);
       setDetectedColumns(data.detectedColumns);
       setCsvContent(data.csvContent);
+      setParsingErrors(data.errors || []);
 
       if (data.summary.isBalanceValid) {
         toast.success("Ledger Balanced Successfully");
@@ -410,11 +413,49 @@ export function DashboardContent({ usage }: { usage: { used: number; limit: numb
                                <div className="flex items-center justify-between text-xs font-medium">
                                   <span className="text-slate-500">Row Variance</span>
                                   <span className="text-emerald-600 font-bold">0.00%</span>
-                               </div>
-                               <div className="flex items-center justify-between text-xs font-medium">
+                                </div>
+                                <div className="flex items-center justify-between text-xs font-medium">
                                   <span className="text-slate-500">Integrity Check</span>
-                                  <span className="text-emerald-600 font-bold">Passed</span>
-                               </div>
+                                  <span className={cn("font-bold", previewData?.isBalanceValid ? "text-emerald-600" : "text-rose-600")}>
+                                    {previewData?.isBalanceValid ? "Passed" : "Failed"}
+                                  </span>
+                                </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+
+                      <div className="border border-slate-200 rounded-2xl bg-white overflow-hidden shadow-sm">
+                        <button 
+                          onClick={() => setActiveAccordion(activeAccordion === 'errors' ? null : 'errors')}
+                          className="w-full p-5 flex items-center justify-between hover:bg-slate-50 transition-colors"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-slate-700">Parsing Issues ({previewData?.errorCount || 0})</span>
+                            {previewData?.errorCount && previewData.errorCount > 0 && (
+                              <span className="w-2 h-2 bg-rose-500 rounded-full animate-ping" />
+                            )}
+                          </div>
+                          <ChevronDown className={cn("w-4 h-4 text-slate-400 transition-transform", activeAccordion === 'errors' && "rotate-180")} />
+                        </button>
+                        <AnimatePresence>
+                          {activeAccordion === 'errors' && (
+                            <motion.div 
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: "auto", opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              className="p-5 pt-0 space-y-2 overflow-hidden"
+                            >
+                               {parsingErrors.length > 0 ? (
+                                 parsingErrors.map((err, i) => (
+                                   <div key={i} className="flex gap-3 text-xs bg-rose-50 p-3 rounded-xl border border-rose-100">
+                                      <span className="font-bold text-rose-600">Row {err.row}:</span>
+                                      <span className="text-rose-700">{err.error}</span>
+                                   </div>
+                                 ))
+                               ) : (
+                                 <p className="text-xs text-emerald-600 font-medium italic">No parsing errors detected. Pure data.</p>
+                               )}
                             </motion.div>
                           )}
                         </AnimatePresence>
@@ -520,7 +561,7 @@ export function DashboardContent({ usage }: { usage: { used: number; limit: numb
                         >
                           <td className="w-12 py-3 px-2 border border-slate-200 bg-[#F8F9FA] text-[10px] font-bold text-slate-400 text-center">{i + 2}</td>
                           <td className="py-3 px-6 border border-slate-200 text-sm font-mono text-slate-500">
-                            {row.date ? new Date(row.date).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : ""}
+                            {row.date}
                           </td>
                           <td className="py-3 px-6 border border-slate-200 text-sm font-bold text-slate-900 truncate">
                             {row.description}

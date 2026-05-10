@@ -33,13 +33,19 @@ export type TransactionRow = z.infer<typeof TransactionRowSchema>;
  * Detect Stripe CSV Format based on DESIGN.md Step 2 logic
  */
 export const detectStripeFormat = (headers: string[], firstRow: Record<string, string>): StripeFormat => {
-  if (headers.includes("arrival_date")) return StripeFormat.PAYOUTS;
-  if (headers.includes("reporting_category")) return StripeFormat.BALANCE;
+  const h = headers.map(header => header.toLowerCase());
   
-  const idValue = firstRow["id"] || firstRow["Transaction ID"] || "";
-  if (idValue.startsWith("pi_") || idValue.startsWith("ch_")) return StripeFormat.TRANSACTIONS;
+  if (h.includes("arrival_date")) return StripeFormat.PAYOUTS;
+  if (h.includes("reporting_category")) return StripeFormat.BALANCE;
   
-  if (headers.includes("object") && firstRow["object"] === "refund") return StripeFormat.REFUNDS;
+  // Transactions detection (More flexible)
+  const hasId = h.includes("id") || h.includes("transaction id");
+  const hasAmount = h.includes("amount") || h.includes("gross");
+  const hasCreated = h.includes("created") || h.includes("date");
+  
+  if (hasId && (hasAmount || hasCreated)) return StripeFormat.TRANSACTIONS;
+  
+  if (h.includes("object") && firstRow["object"] === "refund") return StripeFormat.REFUNDS;
   
   return StripeFormat.UNKNOWN;
 };
@@ -68,9 +74,28 @@ const getValue = (row: Record<string, string>, keys: string[]): string | undefin
 
 const parseSafeNumber = (val: string | undefined): number => {
   if (!val) return 0;
-  const cleaned = val.replace(/[^0-9.-]/g, "");
-  const parsed = parseFloat(cleaned);
-  return isNaN(parsed) ? 0 : parsed;
+  let cleaned = val.trim();
+  
+  const hasComma = cleaned.includes(",");
+  const hasDot = cleaned.includes(".");
+
+  if (hasComma && hasDot) {
+    if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
+      cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+    } else {
+      cleaned = cleaned.replace(/,/g, "");
+    }
+  } else if (hasComma) {
+    const parts = cleaned.split(",");
+    if (parts[parts.length - 1].length <= 2) {
+      cleaned = cleaned.replace(",", ".");
+    } else {
+      cleaned = cleaned.replace(",", "");
+    }
+  }
+  
+  const final = parseFloat(cleaned.replace(/[^0-9.-]/g, ""));
+  return isNaN(final) ? 0 : final;
 };
 
 interface ValidationResult {
@@ -80,7 +105,7 @@ interface ValidationResult {
   totalNet: number;
   expectedNet: number;
   variance: number;
-  failedRowIndices: number[]; // Index of rows where Gross + Fees !== Net
+  failedRowIndices: number[];
 }
 
 interface ParseResult {
@@ -104,10 +129,22 @@ export const parseStripeCSV = (csvString: string): Promise<ParseResult> => {
     Papa.parse(csvString, {
       header: true,
       skipEmptyLines: true,
+      transformHeader: (header) => header.replace(/["']/g, "").trim(),
       complete: (results) => {
         const headers = results.meta.fields || [];
         const firstRow = (results.data[0] as Record<string, string>) || {};
-        const format = detectStripeFormat(headers, firstRow);
+        
+        // Clean row data keys to match transformed headers
+        const sanitizedData = (results.data as any[]).map(row => {
+          const newRow: any = {};
+          Object.keys(row).forEach(key => {
+            const cleanKey = key.replace(/["']/g, "").trim();
+            newRow[cleanKey] = row[key];
+          });
+          return newRow;
+        });
+
+        const format = detectStripeFormat(headers, sanitizedData[0] || {});
         
         const parsedData: TransactionRow[] = [];
         const parseErrors: { row: number; error: string }[] = [];
@@ -120,22 +157,35 @@ export const parseStripeCSV = (csvString: string): Promise<ParseResult> => {
         let totalNet = 0;
         let totalDiscrepancyAmount = 0;
 
-        (results.data as Record<string, string>[]).forEach((row, index) => {
+        sanitizedData.forEach((row, index) => {
           try {
-            // Scope Check: Only support standard Transactions in MVP v0.1
-            if (format !== StripeFormat.TRANSACTIONS && index === 0) {
+            if (format !== StripeFormat.TRANSACTIONS) {
+              if (index === 0) {
+                parseErrors.push({
+                  row: 1,
+                  error: `Unsupported Format: Detected ${format}. Only "Transactions" export is supported.`,
+                });
+              }
+              return; 
+            }
+
+            const id = getValue(row, STRIPE_MAPPING.id);
+            const created = getValue(row, STRIPE_MAPPING.created);
+            
+            if (!created) {
               parseErrors.push({
-                row: 1,
-                error: `MVP v0.1 Limitation: Only standard "Transactions" export is supported. Detected: ${format}.`,
+                row: index + 1,
+                error: "Critical Error: Transaction date is missing. Reconciliation impossible.",
               });
+              return;
             }
 
             const tax = parseSafeNumber(getValue(row, STRIPE_MAPPING.tax));
             const platformFee = parseSafeNumber(getValue(row, STRIPE_MAPPING.platform_fee));
 
             const raw = {
-              id: getValue(row, STRIPE_MAPPING.id) || `TEMP-${index}`,
-              created: getValue(row, STRIPE_MAPPING.created) || new Date().toISOString(),
+              id: id || `TEMP-${index}`,
+              created: created,
               description: getValue(row, STRIPE_MAPPING.description) || "Stripe Transaction",
               amount: parseSafeNumber(getValue(row, STRIPE_MAPPING.amount)),
               fee: parseSafeNumber(getValue(row, STRIPE_MAPPING.fee)),
@@ -145,7 +195,6 @@ export const parseStripeCSV = (csvString: string): Promise<ParseResult> => {
               customerName: getValue(row, STRIPE_MAPPING.customerName),
             };
 
-            // Individual Row Balance Check (Shadow Audit Logic)
             const calculatedNet = raw.amount + raw.fee + tax + platformFee;
             const rowVariance = Math.abs(calculatedNet - raw.net);
             
@@ -157,7 +206,6 @@ export const parseStripeCSV = (csvString: string): Promise<ParseResult> => {
             const validated = TransactionRowSchema.parse(raw);
             parsedData.push(validated);
 
-            // Accumulate for balance check
             totalGross += validated.amount;
             totalFees += validated.fee;
             totalTax += tax;
@@ -171,7 +219,6 @@ export const parseStripeCSV = (csvString: string): Promise<ParseResult> => {
           }
         });
 
-        // Balance Check Logic: Gross + All Fees = Net
         const expectedNet = totalGross + totalFees + totalTax + totalPlatformFees; 
         const variance = Math.abs(totalNet - expectedNet);
         const isValid = variance < 0.01;
